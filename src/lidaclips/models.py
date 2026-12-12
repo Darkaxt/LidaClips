@@ -15,3 +15,4 @@ class ClipTarget:
     absolute_track_number: int
     duration: Optional[int]
     source_file_path: Optional[str]
+    navidrome_song_id: Optional[str] = None

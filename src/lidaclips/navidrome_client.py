@@ -41,6 +41,23 @@ class NavidromeClient:
                 return song.get("id")
         return None
 
+    def iter_songs(self, page_size: int = 500):
+        """Every song in the library: OpenSubsonic search3 with an empty query, paged."""
+        offset = 0
+        while True:
+            payload = self._get(
+                "/rest/search3.view",
+                {"query": "", "songCount": page_size, "songOffset": offset, "albumCount": 0, "artistCount": 0},
+            )
+            response = payload.get("subsonic-response", {})
+            if response.get("status") != "ok":
+                raise NavidromeError(f"Navidrome search3 failed: {response.get('error')}")
+            songs = (response.get("searchResult3") or {}).get("song") or []
+            yield from songs
+            if len(songs) < page_size:
+                return
+            offset += len(songs)
+
     def is_song_present(self, song_id: str) -> bool:
         payload = self._get("/rest/getSong.view", {"id": song_id})
         response = payload.get("subsonic-response", {})

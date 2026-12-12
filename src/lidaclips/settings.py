@@ -42,6 +42,8 @@ class Settings:
     youtube_enable_hls_fallback: bool = True
     youtube_proxy_url: str = ""
     socketio_allowed_origins: list[str] = None
+    catalog_exclude_paths: list[str] = None
+    catalog_legacy_paths: list[str] = None
 
     def __post_init__(self):
         if self.sync_schedule is None:
@@ -52,6 +54,10 @@ class Settings:
             self.youtube_player_clients = ["mweb", "default"]
         if self.socketio_allowed_origins is None:
             self.socketio_allowed_origins = []
+        if self.catalog_exclude_paths is None:
+            self.catalog_exclude_paths = []
+        if self.catalog_legacy_paths is None:
+            self.catalog_legacy_paths = []
 
     @classmethod
     def load(cls, config_folder: str = "config", environ: Mapping[str, str] | None = None) -> "Settings":
@@ -84,6 +90,8 @@ class Settings:
         data["sync_artist_allowlist"] = cls.parse_csv_list(data.get("sync_artist_allowlist", []))
         data["youtube_player_clients"] = cls.parse_csv_list(data.get("youtube_player_clients", ["mweb", "default"]))
         data["socketio_allowed_origins"] = cls.parse_csv_list(data.get("socketio_allowed_origins", []))
+        data["catalog_exclude_paths"] = cls.parse_csv_list(data.get("catalog_exclude_paths", []))
+        data["catalog_legacy_paths"] = cls.parse_csv_list(data.get("catalog_legacy_paths", []))
         if not data["youtube_player_clients"]:
             data["youtube_player_clients"] = ["mweb", "default"]
         data["thread_limit"] = int(data["thread_limit"])
@@ -156,7 +164,7 @@ class Settings:
     def _coerce_value(key: str, value: str):
         if key == "sync_schedule":
             return Settings.parse_sync_schedule(value)
-        if key in {"sync_artist_allowlist", "youtube_player_clients", "socketio_allowed_origins"}:
+        if key in {"sync_artist_allowlist", "youtube_player_clients", "socketio_allowed_origins", "catalog_exclude_paths", "catalog_legacy_paths"}:
             return Settings.parse_csv_list(value)
         if key in {"thread_limit", "max_resolution", "search_limit", "max_targets_per_run"}:
             return int(value)

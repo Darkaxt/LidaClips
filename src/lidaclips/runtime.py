@@ -10,7 +10,7 @@ from flask_socketio import SocketIO
 from .candidate_search import YtDlpCandidateSearch
 from .downloader import ClipDownloader
 from .index import ClipIndex
-from .lidarr_client import LidarrClient
+from .navidrome_catalog import NavidromeCatalog
 from .media_validation import MotionValidator
 from .navidrome_client import NavidromeClient
 from .scoring import ClipScorer
@@ -184,6 +184,14 @@ class Runtime:
         }
 
 
+class _UnconfiguredNavidrome:
+    def iter_songs(self):
+        raise RuntimeError("Navidrome is not configured: set navidrome_address, navidrome_user and navidrome_token_or_password")
+
+    def ping(self):
+        return {"ok": False, "error": "Navidrome is not configured"}
+
+
 def build_runtime(config_folder: str = "config") -> Runtime:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     settings = Settings.load(config_folder=config_folder)
@@ -196,13 +204,18 @@ def build_runtime(config_folder: str = "config") -> Runtime:
         with open(alias_path, encoding="utf-8") as handle:
             index.navidrome_id_aliases = json.load(handle)
     storage = ClipStorage(settings.clip_output_mode, settings.clip_output_path, settings.staging_path)
-    lidarr_client = LidarrClient(settings.lidarr_address, settings.lidarr_api_key, timeout=settings.lidarr_api_timeout)
     navidrome_client = None
     if settings.navidrome_address and settings.navidrome_user and settings.navidrome_token_or_password:
         navidrome_client = NavidromeClient(settings.navidrome_address, settings.navidrome_user, settings.navidrome_token_or_password)
+    catalog = NavidromeCatalog(
+        navidrome_client if navidrome_client is not None else _UnconfiguredNavidrome(),
+        index,
+        legacy_path_prefixes=[tuple(item.split("=", 1)) for item in settings.catalog_legacy_paths if "=" in item],
+        exclude_path_prefixes=settings.catalog_exclude_paths,
+    )
     service = LidaClipsService(
         index=index,
-        lidarr_client=lidarr_client,
+        catalog=catalog,
         candidate_search=YtDlpCandidateSearch(
             limit=settings.search_limit,
             cookies_path=cookies_path,

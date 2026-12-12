@@ -1,6 +1,6 @@
 # LidaClips
 
-LidaClips is a GPL-3.0 public fork of [TheWicklowWolf/LidaTube](https://github.com/TheWicklowWolf/LidaTube). It builds a local music-video clip index for tracks that already exist in a Lidarr-managed music library.
+LidaClips is a GPL-3.0 public fork of [TheWicklowWolf/LidaTube](https://github.com/TheWicklowWolf/LidaTube). It builds a local music-video clip index for tracks that already exist in a Navidrome music library (it originally read Lidarr).
 
 LidaTube downloads missing songs as audio. LidaClips does the parallel job for video clips: it looks at the songs you already have, downloads the best safe clip it can find, upgrades fallback matches when better official clips appear, and exposes a small API that music clients can use for a video tab.
 
@@ -8,9 +8,8 @@ LidaTube downloads missing songs as audio. LidaClips does the parallel job for v
 
 ## What It Does
 
-- Reads Lidarr artists, albums, and tracks where `hasFile=true`.
-- Creates one clip target per existing track.
-- Optionally verifies that the track is also playable through Navidrome/OpenSubsonic.
+- Reads every song in the Navidrome library through OpenSubsonic (`search3` with an empty query).
+- Creates one clip target per existing song; paths under `catalog_exclude_paths` are skipped.
 - Searches YouTube through `yt-dlp`.
 - Scores candidates automatically, prefers official music videos, and can keep a safe fallback until a better clip is found.
 - Downloads to local staging first, then moves completed files into the configured output.
@@ -69,8 +68,10 @@ The included [compose.yaml](compose.yaml) builds the image locally and exposes t
 Minimum useful `.env` values:
 
 ```env
-lidarr_address=http://lidarr:8686
-lidarr_api_key=change-me
+navidrome_address=http://navidrome:4533
+navidrome_user=navidrome-user
+navidrome_token_or_password=navidrome-password-or-token
+catalog_exclude_paths=
 clip_output_mode=clips_lane
 clip_output_path=/lidaclips/clips
 staging_path=/lidaclips/staging
@@ -91,13 +92,9 @@ download_enabled=false
 api_key=change-me-too
 ```
 
-Optional Navidrome verification:
+In Navidrome, enable **Report Real Path** for the `LidaClips` player (Settings > Players, created on the first request). LidaClips needs real file paths to skip excluded folders and refuses to build a catalogue from relative ones.
 
-```env
-navidrome_address=http://navidrome:4533
-navidrome_user=navidrome-user
-navidrome_token_or_password=navidrome-password-or-token
-```
+Upgrading from the Lidarr catalogue: existing clips stay attached. Each song is matched to its old track row by stored Navidrome id, historical id alias or file path; set `catalog_legacy_paths` (for example `/data/music/=/music/Albums/`) when Lidarr saw the library under another root. Matched rows keep their stored metadata, so clip files never move.
 
 Place a YouTube `cookies.txt` file in `/lidaclips/config` if your setup needs cookies for `yt-dlp`.
 
@@ -112,12 +109,12 @@ Environment variables override `config/settings_config.json`.
 | Variable | Default | Purpose |
 |---|---:|---|
 | `PUID` / `PGID` | `1000` | Container runtime user and group. |
-| `lidarr_address` | `http://192.168.1.2:8686` | Lidarr base URL. |
-| `lidarr_api_key` | empty | Lidarr API key. |
-| `lidarr_api_timeout` | `120` | Lidarr request timeout in seconds. |
-| `navidrome_address` | empty | Optional Navidrome/OpenSubsonic base URL. |
-| `navidrome_user` | empty | Optional OpenSubsonic user. |
-| `navidrome_token_or_password` | empty | Optional OpenSubsonic password/token value. |
+| `navidrome_address` | empty | Navidrome/OpenSubsonic base URL (the catalogue source). |
+| `navidrome_user` | empty | OpenSubsonic user. |
+| `navidrome_token_or_password` | empty | OpenSubsonic password/token value. |
+| `catalog_exclude_paths` | empty | Comma-separated real-path prefixes that never get clips, for example `/music/_flows/,/music/Clips/`. |
+| `catalog_legacy_paths` | empty | Comma-separated `old=new` path prefixes that map stored Lidarr paths to Navidrome paths. |
+| `lidarr_*` | | Unused since the Navidrome catalogue; kept so old settings files still load. |
 | `thread_limit` | `1` | Reserved worker limit. |
 | `sleep_interval` | `0` | Reserved per-item pause. |
 | `sync_schedule` | empty | Comma-separated hours, for example `2,20`. |

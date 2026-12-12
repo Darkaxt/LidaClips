@@ -21,7 +21,7 @@ class LidaClipsService:
     def __init__(
         self,
         index: ClipIndex,
-        lidarr_client: Any,
+        catalog: Any,
         candidate_search: Any,
         scorer: ClipScorer,
         downloader: Any,
@@ -33,7 +33,7 @@ class LidaClipsService:
         logger: logging.Logger | None = None,
     ):
         self.index = index
-        self.lidarr_client = lidarr_client
+        self.catalog = catalog
         self.candidate_search = candidate_search
         self.scorer = scorer
         self.downloader = downloader
@@ -87,7 +87,7 @@ class LidaClipsService:
             if planned.mode == "upgrade":
                 summary["upgrade_targets"] += 1
             target = planned.target
-            if self.navidrome_client is not None:
+            if not target.navidrome_song_id and self.navidrome_client is not None:
                 song_id = self.navidrome_client.find_song_id(target.artist, target.album, target.title)
                 if not song_id or not self.navidrome_client.is_song_present(song_id):
                     if planned.mode == "missing":
@@ -215,12 +215,12 @@ class LidaClipsService:
         return [planned.target for planned in self._filter_planned_targets(self._plan_targets(self._collect_present_targets()), summary)]
 
     def _collect_present_targets(self) -> list[ClipTarget]:
-        if hasattr(self.lidarr_client, "collect_present_tracks"):
-            targets = self.lidarr_client.collect_present_tracks()
+        if hasattr(self.catalog, "collect_present_tracks"):
+            targets = self.catalog.collect_present_tracks()
             for target in targets:
-                self.index.upsert_track(target)
+                self.index.upsert_track(target, navidrome_song_id=target.navidrome_song_id)
             return targets
-        return self.lidarr_client.collect_pending_tracks(self.index)
+        return self.catalog.collect_pending_tracks(self.index)
 
     def _plan_targets(self, targets: list[ClipTarget]) -> list[PlannedTarget]:
         missing: list[PlannedTarget] = []
@@ -379,7 +379,7 @@ class LidaClipsService:
     def health_check(self) -> dict[str, Any]:
         checks: dict[str, Any] = {
             "database": self.index.check_writable(),
-            "lidarr": self._dependency_check(self.lidarr_client),
+            "catalog": self._dependency_check(self.catalog),
         }
         storage = getattr(self.downloader, "storage", None)
         if storage is not None and hasattr(storage, "check_paths"):
@@ -485,4 +485,5 @@ class LidaClipsService:
             absolute_track_number=int(row.get("absolute_track_number") or 0),
             duration=row.get("duration"),
             source_file_path=row.get("source_file_path"),
+            navidrome_song_id=row.get("navidrome_song_id"),
         )

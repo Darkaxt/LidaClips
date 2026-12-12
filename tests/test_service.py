@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import tempfile
 import unittest
@@ -246,7 +247,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(clip_path)
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target()]),
+                catalog=FakeLidarr([self.make_target()]),
                 candidate_search=FakeSearch(
                     [
                         Candidate(
@@ -282,7 +283,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target()]),
+                catalog=FakeLidarr([self.make_target()]),
                 candidate_search=FakeSearch(
                     [
                         Candidate(video_id="fallback-low", title="Bright Lights", webpage_url="https://example.test/low"),
@@ -307,7 +308,7 @@ class ServiceTests(unittest.TestCase):
         index = ClipIndex(":memory:")
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([self.make_target()]),
+            catalog=FakeLidarr([self.make_target()]),
             candidate_search=FakeSearch(
                 [
                     Candidate(
@@ -340,7 +341,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target()]),
+                catalog=FakeLidarr([self.make_target()]),
                 candidate_search=FakeSearch(
                     [
                         Candidate(video_id="rejected-high", title="Wrong", webpage_url="https://example.test/rejected"),
@@ -363,7 +364,7 @@ class ServiceTests(unittest.TestCase):
             downloader = StaticThenSuccessfulDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target()]),
+                catalog=FakeLidarr([self.make_target()]),
                 candidate_search=FakeSearch(
                     [
                         Candidate(video_id="static-best", title="Bright Lights", webpage_url="https://example.test/static"),
@@ -405,7 +406,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(new_path)
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([target]),
+                catalog=FakeLidarr([target]),
                 candidate_search=FakeSearch(
                     [Candidate(video_id="official-new", title="Bright Lights", webpage_url="https://example.test/new")]
                 ),
@@ -447,7 +448,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "new.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([target]),
+                catalog=FakeLidarr([target]),
                 candidate_search=FakeSearch(
                     [Candidate(video_id="fallback-low", title="Bright Lights", webpage_url="https://example.test/low")]
                 ),
@@ -482,7 +483,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "new.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([target]),
+                catalog=FakeLidarr([target]),
                 candidate_search=FakeSearch(
                     [Candidate(video_id="official-new", title="Bright Lights", webpage_url="https://example.test/new")]
                 ),
@@ -502,7 +503,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_other_target(), self.make_target()]),
+                catalog=FakeLidarr([self.make_other_target(), self.make_target()]),
                 candidate_search=FakeSearch(
                     [
                         Candidate(
@@ -539,7 +540,7 @@ class ServiceTests(unittest.TestCase):
             ]
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr(targets),
+                catalog=FakeLidarr(targets),
                 candidate_search=search,
                 scorer=FakeScorer(),
                 downloader=downloader,
@@ -557,6 +558,29 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(search.searched_ids, [102])
             self.assertEqual(downloader.downloads[0][0].lidarr_track_id, 102)
 
+    def test_catalog_song_ids_skip_the_navidrome_lookup(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            index = ClipIndex(":memory:")
+            downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
+            target = dataclasses.replace(self.make_named_target(101, "Alpha Artist", title="Catalogued"), navidrome_song_id="nav-101")
+            navidrome = TitleMissingNavidrome({"Catalogued"})
+            navidrome.find_song_id = Mock(side_effect=AssertionError("catalogued songs need no lookup"))
+            service = LidaClipsService(
+                index=index,
+                catalog=FakeLidarr([target]),
+                candidate_search=TrackingSearch(),
+                scorer=FakeScorer(),
+                downloader=downloader,
+                navidrome_client=navidrome,
+                logger=Mock(),
+            )
+
+            summary = service.sync_once()
+
+            self.assertEqual(summary["navidrome_missing"], 0)
+            self.assertEqual(summary["youtube_searches"], 1)
+            self.assertEqual(index.catalog_rows()[0]["navidrome_song_id"], "nav-101")
+
     def test_sync_once_rotates_past_failed_targets_until_full_queue_wraps(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             index = ClipIndex(":memory:")
@@ -568,7 +592,7 @@ class ServiceTests(unittest.TestCase):
             ]
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr(targets),
+                catalog=FakeLidarr(targets),
                 candidate_search=RotatingSearch(),
                 scorer=FakeScorer(),
                 downloader=downloader,
@@ -596,7 +620,7 @@ class ServiceTests(unittest.TestCase):
         downloader = FakeDownloader("/unused/clip.mp4")
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([self.make_target()]),
+            catalog=FakeLidarr([self.make_target()]),
             candidate_search=FakeSearch(
                 [
                     Candidate(
@@ -626,7 +650,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target(), self.make_other_target()]),
+                catalog=FakeLidarr([self.make_target(), self.make_other_target()]),
                 candidate_search=FailingThenSuccessfulSearch(),
                 scorer=FakeScorer(),
                 downloader=downloader,
@@ -647,7 +671,7 @@ class ServiceTests(unittest.TestCase):
         index = ClipIndex(":memory:")
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([self.make_target(), self.make_other_target()]),
+            catalog=FakeLidarr([self.make_target(), self.make_other_target()]),
             candidate_search=ProxyFailingSearch(),
             scorer=FakeScorer(),
             downloader=FakeDownloader("/unused/clip.mp4"),
@@ -667,7 +691,7 @@ class ServiceTests(unittest.TestCase):
         downloader = AuthBlockedThenSuccessfulDownloader()
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([self.make_target(), self.make_other_target()]),
+            catalog=FakeLidarr([self.make_target(), self.make_other_target()]),
             candidate_search=FakeSearch(
                 [
                     Candidate(
@@ -698,7 +722,7 @@ class ServiceTests(unittest.TestCase):
             downloader = FakeDownloader(os.path.join(temp_dir, "clip.mp4"))
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([self.make_target(), self.make_other_target()]),
+                catalog=FakeLidarr([self.make_target(), self.make_other_target()]),
                 candidate_search=AuthBlockedSearch(),
                 scorer=FakeScorer(),
                 downloader=downloader,
@@ -754,7 +778,7 @@ class ServiceTests(unittest.TestCase):
             )
             service = LidaClipsService(
                 index=index,
-                lidarr_client=FakeLidarr([target]),
+                catalog=FakeLidarr([target]),
                 candidate_search=FakeSearch([]),
                 scorer=FakeScorer(),
                 downloader=FakeStorageDownloader("/unused/clip.mp4", storage),
@@ -772,7 +796,7 @@ class ServiceTests(unittest.TestCase):
         index = ClipIndex(":memory:")
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([]),
+            catalog=FakeLidarr([]),
             candidate_search=FakeSearch([]),
             scorer=FakeScorer(),
             downloader=FakePoDownloader("/unused/clip.mp4", {"ok": True, "address": "http://lidaclips-pot:4416"}),
@@ -787,7 +811,7 @@ class ServiceTests(unittest.TestCase):
         index = ClipIndex(":memory:")
         service = LidaClipsService(
             index=index,
-            lidarr_client=FakeLidarr([]),
+            catalog=FakeLidarr([]),
             candidate_search=FakeSearch([]),
             scorer=FakeScorer(),
             downloader=FakeProxyHealthDownloader("/unused/clip.mp4", {"ok": False, "address": "http://proxy:8888"}),

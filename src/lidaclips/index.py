@@ -170,6 +170,17 @@ class ClipIndex:
                 ),
             )
 
+    def catalog_rows(self) -> list[dict[str, Any]]:
+        rows = self.connection.execute(
+            """
+            SELECT tracks.*, EXISTS(
+                SELECT 1 FROM clips WHERE clips.lidarr_track_id = tracks.lidarr_track_id AND clips.status = 'completed'
+            ) AS has_clip
+            FROM tracks
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def has_completed_clip(self, lidarr_track_id: int) -> bool:
         row = self.connection.execute(
             "SELECT 1 FROM clips WHERE lidarr_track_id = ? AND status = 'completed' LIMIT 1",
