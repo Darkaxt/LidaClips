@@ -47,6 +47,13 @@ class ClipDownloader:
 
     def download(self, target: ClipTarget, candidate: Candidate) -> dict[str, str]:
         staged_template = self.storage.staging_file(candidate.video_id, f".%(ext)s")
+        try:
+            return self._download(target, candidate, staged_template)
+        finally:
+            # Every attempt starts over, so nothing left here is ever resumed.
+            self._clear_staged_files(staged_template)
+
+    def _download(self, target: ClipTarget, candidate: Candidate, staged_template: str) -> dict[str, str]:
         errors = []
         for format_selector, use_po_provider in self._download_attempts():
             self._clear_staged_files(staged_template)
@@ -61,11 +68,7 @@ class ClipDownloader:
             raise errors[-1]
 
         staged_path = self._ensure_container_compatibility(self._find_staged_file(staged_template))
-        try:
-            self._validate_video(staged_path)
-        except Exception:
-            self._clear_staged_files(staged_template)
-            raise
+        self._validate_video(staged_path)
         conflict_checker = None
         if self.path_conflict_checker is not None:
             conflict_checker = lambda path: self.path_conflict_checker(path, target)

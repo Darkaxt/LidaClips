@@ -386,6 +386,20 @@ class DownloaderTests(unittest.TestCase):
 
             self.assertEqual(created[0].options["proxy"], "http://youtube-proxy:8888")
 
+    def test_failed_download_leaves_nothing_in_staging(self):
+        target = ClipTarget(
+            lidarr_track_id=42, artist_id=1, album_id=10, artist="The Example Band", album="Neon Nights",
+            album_year=2020, title="Bright Lights", track_number="1", absolute_track_number=1, duration=240,
+            source_file_path="/music/The Example Band/Neon Nights/01 - Bright Lights.flac",
+        )
+        candidate = Candidate("abc123", "Bright Lights", "https://www.youtube.com/watch?v=abc123")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            staging = os.path.join(temp_dir, "staging")
+            storage = ClipStorage("clips_lane", os.path.join(temp_dir, "clips"), staging)
+            with self.assertRaisesRegex(RuntimeError, "403"):
+                ClipDownloader(storage, ytdlp_factory=FailingYtDlp).download(target, candidate)
+            self.assertEqual(os.listdir(staging), [])
+
     def test_youtube_proxy_health_reports_success_for_connect_proxy(self):
         with socketserver.ThreadingTCPServer(("127.0.0.1", 0), ProxyHealthHandler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

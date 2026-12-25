@@ -204,6 +204,7 @@ def build_runtime(config_folder: str = "config") -> Runtime:
         with open(alias_path, encoding="utf-8") as handle:
             index.navidrome_id_aliases = json.load(handle)
     storage = ClipStorage(settings.clip_output_mode, settings.clip_output_path, settings.staging_path)
+    storage.clear_stale_staging()
     navidrome_client = None
     if settings.navidrome_address and settings.navidrome_user and settings.navidrome_token_or_password:
         navidrome_client = NavidromeClient(settings.navidrome_address, settings.navidrome_user, settings.navidrome_token_or_password)

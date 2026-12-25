@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 
 from lidaclips.models import ClipTarget
@@ -75,6 +76,22 @@ class ClipStorageTests(unittest.TestCase):
         final_path = storage.final_path(self.make_target(), "abc123", ".mp4")
 
         self.assertEqual(final_path, "/music/The Example Band/Neon Nights/01 - Bright Lights.mp4")
+
+    def test_clear_stale_staging_keeps_recent_and_foreign_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            storage = ClipStorage("clips_lane", temp_dir, temp_dir)
+            old = time.time() - 2 * 86400
+            for name, stale in (
+                ("a.download.mp4.part-Frag3.part", True), ("b.download.mp4", True),
+                ("c.download.mp4.part", False), ("notes.txt", True),
+            ):
+                path = os.path.join(temp_dir, name)
+                with open(path, "wb") as handle:
+                    handle.write(b"x")
+                if stale:
+                    os.utime(path, (old, old))
+            self.assertEqual(storage.clear_stale_staging(), 2)
+            self.assertEqual(sorted(os.listdir(temp_dir)), ["c.download.mp4.part", "notes.txt"])
 
     def test_finalize_moves_staged_file_atomically(self):
         with tempfile.TemporaryDirectory() as temp_dir:
